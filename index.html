@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>たのしいさんすう：うさぎとかめ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #f0fdf4;
+            background-image: radial-gradient(#dcfce7 15%, transparent 16%), radial-gradient(#dcfce7 15%, transparent 16%);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+            overscroll-behavior: none;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .dragging-clone {
+            position: fixed;
+            pointer-events: none;
+            z-index: 1000;
+            font-size: 3rem;
+            transform: translate(-50%, -50%);
+            filter: drop-shadow(0 8px 8px rgba(0,0,0,0.2));
+            transition: transform 0.1s;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            70% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        /* 食べた時のアニメーション：消えずに薄く残る */
+        @keyframes eatAnim {
+            0% { transform: scale(1); }
+            25% { transform: scale(1.2) rotate(10deg); }
+            50% { transform: scale(0.9) rotate(-10deg); opacity: 0.8; }
+            75% { transform: scale(1.1) rotate(5deg); opacity: 0.6; }
+            100% { transform: scale(0.8) rotate(0deg); opacity: 0.25; filter: grayscale(80%); }
+        }
+
+        .apple-item {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: grab;
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            aspect-ratio: 1 / 1;
+        }
+
+        .apple-item.eaten {
+            animation: eatAnim 0.6s forwards;
+            pointer-events: none; /* 食べたものは動かせない */
+        }
+
+        .apple-item:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+
+        /* Number Overlay Style */
+        .apple-number {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 1.4rem;
+            font-weight: 900;
+            text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000;
+            pointer-events: none;
+            z-index: 20;
+            font-family: sans-serif;
+        }
+
+        .drop-zone {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .drop-zone.highlight {
+            background-color: rgba(255, 255, 255, 0.9);
+            transform: scale(1.02);
+            box-shadow: 0 0 0 4px #fbbf24; /* Amber ring */
+        }
+
+        .drop-zone.complete {
+            background-color: #fef9c3; /* Light yellow */
+            border-color: #eab308; /* Yellow-500 */
+            box-shadow: 0 4px 0 #ca8a04;
+        }
+
+        /* Target Silhouette */
+        .silhouette {
+            opacity: 0;
+            filter: grayscale(100%);
+            transform: scale(0.9);
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .show-hints .silhouette {
+            opacity: 0.2;
+        }
+
+        /* Guide Finger Animation (Right direction) */
+        @keyframes guideMoveRight {
+            0% { transform: translate(0, 0); opacity: 0; }
+            20% { opacity: 1; }
+            80% { transform: translate(220px, 0); opacity: 1; } /* Move Right */
+            100% { transform: translate(220px, 0); opacity: 0; }
+        }
+
+        .guide-finger {
+            position: absolute;
+            font-size: 4rem;
+            z-index: 50;
+            pointer-events: none;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3));
+            display: none; /* JS toggles this */
+            transform-origin: center;
+        }
+        .guide-finger.animate-right {
+            display: block;
+            animation: guideMoveRight 1.8s infinite;
+        }
+
+        /* Reaction Bubble */
+        .reaction-bubble {
+            position: absolute;
+            top: -30px;
+            right: -40px;
+            background: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            border: 2px solid #fbbf24;
+            font-weight: bold;
+            color: #d97706;
+            font-size: 0.8rem;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            z-index: 30;
+            white-space: nowrap;
+        }
+        .reaction-bubble.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* Rabbit Jump Animation */
+        @keyframes rabbitJump {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2) translateY(-10px); }
+            100% { transform: scale(1); }
+        }
+        .rabbit-jump {
+            animation: rabbitJump 0.3s ease-out;
+        }
+
+        .confetti {
+            position: fixed;
+            width: 12px;
+            height: 12px;
+            background-color: #f00;
+            animation: fall linear forwards;
+            z-index: 9999;
+            border-radius: 4px;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); }
+        }
+
+        @keyframes stamp {
+            0% { transform: scale(2); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .stamp-ok {
+            animation: stamp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Title Screen Styles */
+        .title-btn {
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .title-btn:active {
+            transform: scale(0.95) translateY(2px);
+            box-shadow: none;
+        }
+        
+        /* Keypad Styles */
+        .key-btn {
+            background-color: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            color: #374151;
+            font-size: 1.25rem;
+            transition: all 0.1s;
+            box-shadow: 0 2px 0 #d1d5db;
+        }
+        .key-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+            background-color: #f3f4f6;
+        }
+        .key-btn-clear {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border-color: #fecaca;
+            box-shadow: 0 2px 0 #fca5a5;
+        }
+        .key-btn-clear:active {
+            background-color: #fecaca;
+        }
+    </style>
+</head>
+<body class="h-screen w-full overflow-hidden text-gray-800 relative flex flex-col">
+
+    <!-- TITLE SCREEN -->
+    <div id="title-screen" class="absolute inset-0 z-50 bg-[#f0fdf4] flex flex-col items-center justify-center p-4">
+        <div class="bg-white/80 backdrop-blur-sm p-6 rounded-[2rem] shadow-xl border-8 border-green-200 text-center max-w-2xl w-full h-full max-h-[90vh] overflow-y-auto">
+            <h1 class="text-3xl md:text-5xl font-black text-green-600 mb-2 tracking-wider">
+                うさぎ<span class="text-gray-400 text-2xl md:text-3xl">と</span>かめ
+            </h1>
+            <p class="text-lg md:text-xl text-gray-500 font-bold mb-6">たのしい さんすう</p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full px-2">
+                <!-- Addition -->
+                <div class="flex flex-col gap-2 p-2 bg-blue-50 rounded-xl border border-blue-200">
+                    <h2 class="text-blue-500 font-bold text-lg">たしざん (🍎)</h2>
+                    <button onclick="startGame('add-no-carry')" class="title-btn bg-blue-400 hover:bg-blue-500 text-white text-xl font-black py-3 px-4 rounded-xl shadow-[0_4px_0_rgb(29,78,216)] border-2 border-blue-500">
+                        くりあがり なし<br><span class="text-sm font-normal opacity-90">かんたん</span>
+                    </button>
+                    <button onclick="startGame('add-carry')" class="title-btn bg-blue-500 hover:bg-blue-600 text-white text-xl font-black py-3 px-4 rounded-xl shadow-[0_4px_0_rgb(30,58,138)] border-2 border-blue-600">
+                        くりあがり あり<br><span class="text-sm font-normal opacity-90">むずかしい</span>
+                    </button>
+                </div>
+
+                <!-- Subtraction -->
+                <div class="flex flex-col gap-2 p-2 bg-orange-50 rounded-xl border border-orange-200">
+                    <h2 class="text-orange-500 font-bold text-lg">ひきざん (🥕)</h2>
+                    <button onclick="startGame('sub-no-borrow')" class="title-btn bg-orange-400 hover:bg-orange-500 text-white text-xl font-black py-3 px-4 rounded-xl shadow-[0_4px_0_rgb(194,65,12)] border-2 border-orange-500">
+                        くりさがり なし<br><span class="text-sm font-normal opacity-90">かんたん</span>
+                    </button>
+                    <button onclick="startGame('sub-borrow')" class="title-btn bg-orange-500 hover:bg-orange-600 text-white text-xl font-black py-3 px-4 rounded-xl shadow-[0_4px_0_rgb(154,52,18)] border-2 border-orange-600">
+                        くりさがり あり<br><span class="text-sm font-normal opacity-90">むずかしい</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME SCREEN (Hidden by default) -->
+    <div id="game-screen" class="hidden h-full flex flex-col items-center justify-between p-1">
+        
+        <!-- Header / Question Area -->
+        <header class="w-full max-w-6xl text-center mt-3 shrink-0 relative px-2 mb-2">
+            <div id="progress-indicator" class="absolute -top-3 left-6 bg-yellow-300 text-yellow-800 text-sm font-black px-3 py-1 rounded-b-lg shadow-sm z-20">
+                だい 1 もん
+            </div>
+
+            <div class="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-pink-100 text-pink-600 text-sm font-bold px-4 py-1 rounded-full border border-pink-200 z-20 shadow-sm flex items-center gap-1">
+                もんだい <span class="text-[10px] bg-white rounded-full px-1">🔊</span>
+            </div>
+
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-2 pt-5 pb-3 shadow-md border-b-4 border-green-200 relative">
+                <!-- Question Text Container -->
+                <div id="question-container" onclick="speakQuestion()" class="text-xl md:text-2xl font-bold leading-relaxed text-gray-700 mt-1 cursor-pointer hover:opacity-70 transition-opacity active:scale-95" title="クリックして よみあげ">
+                    <!-- Dynamic Content will be injected here -->
+                </div>
+
+                <!-- Hint Button -->
+                <button onclick="toggleHint()" class="absolute top-2 right-2 bg-yellow-100 hover:bg-yellow-200 text-yellow-600 p-2 rounded-full shadow-sm border border-yellow-300 transition-transform active:scale-95 group" title="ヒントをみる">
+                    <span class="text-3xl filter drop-shadow-sm group-hover:brightness-110">💡</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Game Area -->
+        <main id="game-area" class="flex-1 w-full max-w-6xl flex flex-row flex-wrap justify-center items-center gap-4 px-1 min-h-0 overflow-y-auto content-center relative">
+            
+            <!-- Left Block: Animals & Zones -->
+            <div id="zones-container" class="flex flex-row flex-wrap justify-center gap-4 relative">
+                <!-- Will be populated by JS based on mode -->
+                <!-- Guide Finger Element (Will be positioned by JS) -->
+                <div id="guide-finger" class="guide-finger">👆</div>
+            </div>
+
+            <!-- Right Column: Answer Area (Keypad) -->
+            <div class="flex flex-col items-center justify-center gap-3 bg-yellow-50/90 p-4 rounded-3xl border-2 border-yellow-200 shadow-md h-fit w-[220px]">
+                 <div id="answer-label" class="text-base font-bold text-gray-700 tracking-widest">あわせて</div>
+                 
+                 <!-- Answer Display -->
+                 <div class="w-full bg-white p-1 rounded-xl border border-yellow-100 shadow-inner h-14 flex items-center justify-center mb-1">
+                     <span id="user-answer" class="text-4xl font-black text-gray-800 tracking-widest">?</span>
+                 </div>
+                 
+                 <!-- Keypad -->
+                 <div class="grid grid-cols-3 gap-2 w-full">
+                     <button onclick="appendNumber(1)" class="key-btn h-10">1</button>
+                     <button onclick="appendNumber(2)" class="key-btn h-10">2</button>
+                     <button onclick="appendNumber(3)" class="key-btn h-10">3</button>
+                     <button onclick="appendNumber(4)" class="key-btn h-10">4</button>
+                     <button onclick="appendNumber(5)" class="key-btn h-10">5</button>
+                     <button onclick="appendNumber(6)" class="key-btn h-10">6</button>
+                     <button onclick="appendNumber(7)" class="key-btn h-10">7</button>
+                     <button onclick="appendNumber(8)" class="key-btn h-10">8</button>
+                     <button onclick="appendNumber(9)" class="key-btn h-10">9</button>
+                     <button onclick="appendNumber(0)" class="key-btn h-10 col-span-2">0</button>
+                     <button onclick="deleteNumber()" class="key-btn key-btn-clear h-10">C</button>
+                 </div>
+
+                 <!-- Action Buttons -->
+                 <div class="w-full flex flex-col gap-2 mt-1">
+                     <button id="check-btn" onclick="checkAnswer()" class="w-full bg-yellow-400 hover:bg-yellow-500 text-white text-lg font-black py-2.5 px-4 rounded-xl shadow-md transform transition-all active:scale-95 border-b-4 border-yellow-600 active:border-b-0 active:translate-y-1">
+                         こたえあわせ
+                     </button>
+                     <button id="next-btn" onclick="nextProblem()" class="hidden w-full bg-blue-500 hover:bg-blue-600 text-white text-lg font-black py-2.5 px-4 rounded-xl shadow-md transform transition-all active:scale-95 border-b-4 border-blue-700 active:border-b-0 active:translate-y-1">
+                         つぎへ
+                     </button>
+                 </div>
+                 
+                 <button onclick="backToTitle()" class="text-xs text-gray-400 underline">タイトルへ</button>
+            </div>
+
+        </main>
+
+        <!-- Footer: Apple Source (Modified for Subtraction logic too) -->
+        <footer id="footer-source" class="w-full max-w-6xl flex items-center justify-center gap-2 mb-1 mt-0 shrink-0 px-2">
+            <div class="w-full bg-white/80 backdrop-blur border-b-4 border-red-200 p-2 rounded-2xl shadow-lg flex items-center justify-center gap-4">
+                <div id="apple-source" class="cursor-grab active:cursor-grabbing p-1 bg-white rounded-full shadow-md border-2 border-red-100 hover:scale-110 active:scale-95 transition-all shrink-0">
+                    <span id="source-icon" class="text-5xl select-none filter drop-shadow-sm">🍎</span>
+                </div>
+                <div class="text-sm text-gray-600 font-bold leading-tight text-center">
+                    <span id="source-text-item" class="text-red-500">りんご</span>を<br>はこのなかへ<br>いれてね！
+                </div>
+                <button onclick="resetZoneItems()" class="bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-red-500 px-4 py-2 rounded-xl font-bold text-xs shadow-sm border-b-2 border-gray-300 active:border-b-0 active:translate-y-[1px] transition-all shrink-0">
+                    やりなおす
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center hidden z-50">
+        <div class="bg-white p-8 rounded-[2rem] text-center shadow-2xl max-w-sm mx-4 transform scale-100 transition-all border-4 border-white animate-popIn">
+            <div id="modal-emoji" class="text-8xl mb-4 filter drop-shadow-md">🎉</div>
+            <h2 id="modal-title" class="text-3xl font-black text-red-500 mb-2">せいかい！</h2>
+            <p id="modal-msg" class="text-gray-600 text-lg mb-6 font-bold">すごい！よくできたね！</p>
+            <button id="modal-btn" onclick="closeModal()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-black py-4 px-8 rounded-2xl text-xl shadow-lg border-b-4 border-blue-700 active:border-b-0 active:translate-y-1 transition-all">
+                とじる
+            </button>
+        </div>
+    </div>
+
+    <!-- Final Clear Modal -->
+    <div id="final-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center hidden z-50">
+        <div class="bg-white p-8 rounded-[2rem] text-center shadow-2xl max-w-md mx-4 animate-popIn border-8 border-yellow-300">
+            <div class="text-9xl mb-4">🎊</div>
+            <h2 class="text-4xl font-black text-yellow-500 mb-4 tracking-wider">クリア！</h2>
+            <p class="text-gray-700 text-xl mb-8 font-bold">ぜんぶの もんだいが できたね！<br>おめでとう！</p>
+            <button onclick="backToTitle()" class="w-full bg-green-500 hover:bg-green-600 text-white font-black py-4 px-8 rounded-2xl text-2xl shadow-lg border-b-4 border-green-700 active:border-b-0 active:translate-y-1 transition-all">
+                さいしょにもどる
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Global Game State ---
+        let currentMode = 'add-no-carry'; 
+        let problemSet = []; 
+        let currentProblemIndex = 0;
+        let wrongProblems = []; 
+        let isReviewMode = false;
+        
+        let currentProblem = {}; 
+        let userAnswer = null; 
+        
+        // --- Drag & Drop State ---
+        let activeClone = null;
+        let isDraggingFromSource = false;
+        let originalParent = null;
+        let draggedItem = null;
+        let pendingDrag = null;
+        const DRAG_THRESHOLD = 5;
+        let numberedApples = []; 
+
+        // Sound Effect
+        const eatSound = new Audio('sounds/eat.mp3');
+        const applauseSound = new Audio('sounds/applause.mp3');
+
+        // Elements
+        const titleScreen = document.getElementById('title-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const progressIndicator = document.getElementById('progress-indicator');
+        const questionContainer = document.getElementById('question-container');
+        const zonesContainer = document.getElementById('zones-container');
+        const footerSource = document.getElementById('footer-source');
+        const appleSource = document.getElementById('apple-source');
+        const sourceIcon = document.getElementById('source-icon');
+        const sourceTextItem = document.getElementById('source-text-item');
+        const answerLabel = document.getElementById('answer-label');
+        const userAnswerEl = document.getElementById('user-answer');
+        const checkBtn = document.getElementById('check-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const gameArea = document.getElementById('game-area');
+        const guideFinger = document.getElementById('guide-finger');
+
+        const modal = document.getElementById('modal');
+        const modalEmoji = document.getElementById('modal-emoji');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMsg = document.getElementById('modal-msg');
+        const modalBtn = document.getElementById('modal-btn');
+        const finalModal = document.getElementById('final-modal');
+
+        // --- Init ---
+        window.onload = () => {
+            // Initial listeners setup for static source (Addition mode default)
+            setupDragListeners(); 
+        };
+
+        // --- Game Flow Control ---
+        
+        function startGame(mode) {
+            currentMode = mode;
+            isReviewMode = false;
+            wrongProblems = [];
+            currentProblemIndex = 0;
+
+            problemSet = [];
+            for(let i=0; i<10; i++) {
+                problemSet.push(createProblemData(mode));
+            }
+
+            titleScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            finalModal.classList.add('hidden');
+            
+            setupUIForMode();
+            loadProblem();
+        }
+
+        function createProblemData(mode) {
+            let n1, n2;
+            if (mode === 'add-no-carry') {
+                n1 = Math.floor(Math.random() * 8) + 1; 
+                const maxN2 = 9 - n1;
+                n2 = Math.floor(Math.random() * maxN2) + 1;
+                return { type: 'add', num1: n1, num2: n2, answer: n1 + n2, recordedAsWrong: false };
+            } else if (mode === 'add-carry') {
+                do {
+                    n1 = Math.floor(Math.random() * 9) + 1; 
+                    n2 = Math.floor(Math.random() * 9) + 1; 
+                } while ((n1 + n2) < 10);
+                return { type: 'add', num1: n1, num2: n2, answer: n1 + n2, recordedAsWrong: false };
+            } else if (mode === 'sub-no-borrow') {
+                n1 = Math.floor(Math.random() * 9) + 1; 
+                n2 = Math.floor(Math.random() * n1) + 1; 
+                return { type: 'sub', num1: n1, num2: n2, answer: n1 - n2, recordedAsWrong: false };
+            } else if (mode === 'sub-borrow') {
+                let start, eat;
+                do {
+                    start = Math.floor(Math.random() * 8) + 11; 
+                    eat = Math.floor(Math.random() * 9) + 1; 
+                } while (
+                    (start - eat) >= 10 || 
+                    (start - eat) <= 0 || 
+                    (start % 10) >= eat   
+                );
+                return { type: 'sub', num1: start, num2: eat, answer: start - eat, recordedAsWrong: false };
+            }
+        }
+
+        function setupUIForMode() {
+            // 修正: currentProblem.type を参照すると前の問題の種類が残っている場合があるため、
+            // currentMode の文字列判定のみでUIを切り替えるように変更しました。
+            const isSub = currentMode.startsWith('sub');
+            
+            const icon = isSub ? '🥕' : '🍎';
+            sourceIcon.innerText = icon;
+            sourceTextItem.innerText = isSub ? 'にんじん' : 'りんご';
+            sourceTextItem.className = isSub ? 'text-orange-500' : 'text-red-500';
+            answerLabel.innerText = isSub ? 'のこりは' : 'あわせて';
+
+            // Show/Hide Footer Source
+            if (isSub) {
+                appleSource.style.visibility = 'hidden'; // Hide draggable icon, keep layout
+                document.getElementById('apple-source').parentElement.querySelector('.text-sm').innerHTML = 
+                    `<span class="text-orange-500">にんじん</span>を<br>かごから うさぎさんへ！`;
+            } else {
+                appleSource.style.visibility = 'visible';
+                document.getElementById('apple-source').parentElement.querySelector('.text-sm').innerHTML = 
+                    `<span class="text-red-500">りんご</span>を<br>はこのなかへ<br>いれてね！`;
+            }
+
+            zonesContainer.innerHTML = '';
+            // Reset Guide
+            guideFinger.classList.remove('animate-right');
+            zonesContainer.appendChild(guideFinger); // Ensure guide is inside container
+
+            if (isSub) {
+                // Subtraction Layout
+                zonesContainer.insertAdjacentHTML('beforeend', `
+                <div class="flex flex-col items-center gap-2">
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="relative"><div class="text-5xl filter drop-shadow-md">🧺</div></div>
+                        <div class="bg-orange-100 border border-orange-200 text-orange-800 px-3 py-0.5 rounded-full font-bold text-sm shadow-sm">
+                            かご：<span id="count-basket" class="text-lg">0</span>
+                        </div>
+                    </div>
+                    <div id="zone-basket" class="drop-zone bg-white/60 border-4 border-dashed border-orange-300 rounded-2xl p-2 relative shadow-inner overflow-hidden w-[280px] h-[220px]">
+                         <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 text-orange-300 font-bold text-sm">ここから とってね</div>
+                         <div id="grid-basket" class="absolute inset-0 p-2 grid grid-cols-5 gap-1 pointer-events-none z-0 auto-rows-min content-start"></div>
+                         <div id="items-basket" class="relative z-10 grid grid-cols-5 gap-1 auto-rows-min content-start w-full h-full"></div>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center gap-2">
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="relative group">
+                            <div id="rabbit-icon" class="text-5xl filter drop-shadow-md">🐰</div>
+                            <div id="check-eat" class="hidden absolute -top-1 -right-1 bg-yellow-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold border border-white shadow-lg stamp-ok">OK</div>
+                            <!-- Reaction Bubble -->
+                            <div id="rabbit-bubble" class="reaction-bubble">もぐもぐ</div>
+                        </div>
+                        <div class="bg-blue-100 border border-blue-200 text-blue-800 px-3 py-0.5 rounded-full font-bold text-sm shadow-sm">
+                            たべた：<span id="count-eaten" class="text-lg">0</span>
+                        </div>
+                    </div>
+                    <div id="zone-eater" class="drop-zone bg-white/60 border-4 border-dashed border-blue-300 rounded-2xl p-2 relative shadow-inner overflow-hidden w-[280px] h-[220px]">
+                         <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 text-blue-300 font-bold text-sm">ここに いれてね</div>
+                         <div id="grid-eater" class="absolute inset-0 p-2 grid grid-cols-5 gap-1 pointer-events-none z-0 auto-rows-min content-start"></div>
+                         <div id="items-eater" class="relative z-10 grid grid-cols-5 gap-1 auto-rows-min content-start w-full h-full"></div>
+                    </div>
+                </div>`);
+            } else {
+                // Addition Layout
+                zonesContainer.insertAdjacentHTML('beforeend', `
+                <div class="flex flex-col items-center gap-2">
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="relative">
+                            <div class="text-5xl filter drop-shadow-md">🐰</div>
+                            <div id="check-rabbit" class="hidden absolute -top-1 -right-1 bg-yellow-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold border border-white shadow-lg stamp-ok">OK</div>
+                        </div>
+                        <div class="bg-blue-100 border border-blue-200 text-blue-800 px-3 py-0.5 rounded-full font-bold text-sm shadow-sm">
+                            うさぎ：<span id="count-rabbit" class="text-lg">0</span>
+                        </div>
+                    </div>
+                    <div id="zone-rabbit" class="drop-zone bg-white/60 border-4 border-dashed border-blue-300 rounded-2xl p-2 relative shadow-inner overflow-hidden w-[280px] h-[220px]">
+                         <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 text-blue-300 font-bold text-sm">ここに りんごを<br>ならべてね</div>
+                         <div id="grid-rabbit" class="absolute inset-0 p-2 grid grid-cols-5 gap-1 pointer-events-none z-0 auto-rows-min content-start"></div>
+                         <div id="items-rabbit" class="relative z-10 grid grid-cols-5 gap-1 auto-rows-min content-start w-full h-full"></div>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center gap-2">
+                    <div class="flex flex-row items-center gap-2">
+                        <div class="relative">
+                            <div class="text-5xl filter drop-shadow-md">🐢</div>
+                            <div id="check-turtle" class="hidden absolute -top-1 -right-1 bg-yellow-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold border border-white shadow-lg stamp-ok">OK</div>
+                        </div>
+                        <div class="bg-green-100 border border-green-200 text-green-800 px-3 py-0.5 rounded-full font-bold text-sm shadow-sm">
+                            かめ：<span id="count-turtle" class="text-lg">0</span>
+                        </div>
+                    </div>
+                    <div id="zone-turtle" class="drop-zone bg-white/60 border-4 border-dashed border-green-300 rounded-2xl p-2 relative shadow-inner overflow-hidden w-[280px] h-[220px]">
+                         <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 text-green-300 font-bold text-sm">ここに りんごを<br>ならべてね</div>
+                         <div id="grid-turtle" class="absolute inset-0 p-2 grid grid-cols-5 gap-1 pointer-events-none z-0 auto-rows-min content-start"></div>
+                         <div id="items-turtle" class="relative z-10 grid grid-cols-5 gap-1 auto-rows-min content-start w-full h-full"></div>
+                    </div>
+                </div>`);
+            }
+        }
+
+        function loadProblem() {
+            if (currentProblemIndex >= problemSet.length) {
+                handleSetFinished();
+                return;
+            }
+
+            currentProblem = problemSet[currentProblemIndex];
+            currentProblem.recordedAsWrong = false;
+            
+            // UI Reset
+            // IMPORTANT: resetZoneItems handles refilling basket for Subtraction
+            // But we must clear numberedApples first to avoid weird states
+            numberedApples = [];
+            resetZoneItems(); 
+            
+            userAnswer = null;
+            updateAnswerDisplay();
+            checkBtn.classList.remove('hidden');
+            nextBtn.classList.add('hidden');
+            gameArea.classList.remove('show-hints');
+
+            const isSub = currentProblem.type === 'sub';
+
+            // Text Update
+            if (isSub) {
+                questionContainer.innerHTML = `
+                    かごに <span class="text-5xl text-orange-600 font-black mx-1">${currentProblem.num1}</span> こ<br>
+                    にんじんが はいっています。<br>
+                    うさぎさんが <span class="text-5xl text-blue-600 font-black mx-1">${currentProblem.num2}</span> こ<br>
+                    たべました。のこりは いくつ？
+                `;
+            } else {
+                questionContainer.innerHTML = `
+                    うさぎさんは <span class="text-5xl text-blue-600 font-black mx-1">${currentProblem.num1}</span> こ、
+                    かめさんは <span class="text-5xl text-green-600 font-black mx-1">${currentProblem.num2}</span> こ<br>
+                    りんごを もっています。あわせて いくつ？
+                `;
+            }
+            
+            // Progress
+            updateProgressIndicator();
+
+            // Setup Items & Hints & Auto-Fill for Subtraction
+            if (isSub) {
+                // Note: Basket is already refilled by resetZoneItems() called above
+                
+                generateSilhouettes('grid-basket', currentProblem.num1, '🥕'); // Hint where items are
+                generateSilhouettes('grid-eater', currentProblem.num2, '🥕'); // Hint where to put
+                
+                updateCounters();
+                
+                // Show Guide Finger (Right)
+                const basketZone = document.getElementById('zone-basket');
+                if(basketZone) {
+                    guideFinger.style.left = '15%'; // Approx over basket
+                    guideFinger.style.top = '50%'; 
+                    guideFinger.classList.add('animate-right');
+                    setTimeout(() => {
+                        guideFinger.classList.remove('animate-right');
+                    }, 4500); // 3 loops
+                }
+
+            } else {
+                generateSilhouettes('grid-rabbit', currentProblem.num1, '🍎');
+                generateSilhouettes('grid-turtle', currentProblem.num2, '🍎');
+                updateCounters();
+            }
+        }
+
+        function updateProgressIndicator() {
+            if (isReviewMode) {
+                progressIndicator.innerText = `ふりかえり (${currentProblemIndex + 1}/${problemSet.length})`;
+                progressIndicator.className = "absolute -top-3 left-6 bg-red-400 text-white text-xs font-black px-3 py-1 rounded-b-lg shadow-sm z-20";
+            } else {
+                progressIndicator.innerText = `だい ${currentProblemIndex + 1} もん`;
+                progressIndicator.className = "absolute -top-3 left-6 bg-yellow-300 text-yellow-800 text-xs font-black px-3 py-1 rounded-b-lg shadow-sm z-20";
+            }
+        }
+
+        function handleSetFinished() {
+            if (wrongProblems.length > 0) {
+                // Enter Review Mode
+                problemSet = [...wrongProblems]; // Copy wrong ones as new set
+                wrongProblems = []; // Reset wrong list for the review round
+                currentProblemIndex = 0;
+                isReviewMode = true;
+                
+                showModal('💪', 'ふりかえり！', true, true); // Special modal for review start
+            } else {
+                // All Clear!
+                finalModal.classList.remove('hidden');
+                triggerConfetti();
+                // Play Applause
+                applauseSound.currentTime = 0;
+                applauseSound.play().catch(e => {});
+            }
+        }
+
+        function backToTitle() {
+            gameScreen.classList.add('hidden');
+            finalModal.classList.add('hidden');
+            titleScreen.classList.remove('hidden');
+        }
+
+        function nextProblem() {
+            closeModal();
+            currentProblemIndex++;
+            loadProblem();
+        }
+
+        // --- Problem Logic ---
+        
+        function checkAnswer() {
+            if (userAnswer === null) {
+                showModal('❓', 'すうじを えらんでね！', false);
+                return;
+            }
+            
+            if (userAnswer === currentProblem.answer) {
+                triggerConfetti();
+                // Play Applause
+                applauseSound.currentTime = 0;
+                applauseSound.play().catch(e => {});
+                
+                showModal('🎉', 'せいかい！', true);
+                checkBtn.classList.add('hidden');
+                nextBtn.classList.remove('hidden');
+            } else {
+                // Wrong Answer logic
+                if (!currentProblem.recordedAsWrong) {
+                    currentProblem.recordedAsWrong = true;
+                    // Store a clone of problem data so it persists
+                    wrongProblems.push({ ...currentProblem });
+                }
+                showModal('😢', 'ざんねん...', false);
+            }
+        }
+
+        // --- Core Game Functions (Drag, UI, etc) ---
+        
+        function toggleHint() {
+            gameArea.classList.toggle('show-hints');
+        }
+
+        function generateSilhouettes(containerId, count, char) {
+            const container = document.getElementById(containerId);
+            if(!container) return;
+            container.innerHTML = '';
+            for(let i=0; i<count; i++) {
+                const s = document.createElement('div');
+                s.innerText = char;
+                s.className = 'silhouette text-3xl p-0.5';
+                container.appendChild(s);
+            }
+        }
+
+        function createItem(char) {
+            const div = document.createElement('div');
+            div.innerText = char;
+            div.className = 'apple-item text-3xl select-none p-0.5';
+            return div;
+        }
+
+        function resetZoneItems() {
+            document.querySelectorAll('.apple-item').forEach(el => el.remove());
+            numberedApples = [];
+            // Reset for Subtraction too (refill basket)
+            if (currentProblem.type === 'sub') {
+                const eater = document.getElementById('items-eater');
+                if(eater) eater.innerHTML = '';
+                const basket = document.getElementById('items-basket');
+                if(basket) {
+                    basket.innerHTML = '';
+                    for(let i=0; i<currentProblem.num1; i++) {
+                        const item = createItem('🥕');
+                        addDragStartListener(item, false);
+                        basket.appendChild(item);
+                    }
+                }
+            }
+            updateCounters();
+        }
+
+        // --- Drag & Drop System ---
+        function setupDragListeners() {
+            addDragStartListener(appleSource, true);
+            document.addEventListener('mousemove', handleMove, { passive: false });
+            document.addEventListener('touchmove', handleMove, { passive: false });
+            document.addEventListener('mouseup', handleEnd);
+            document.addEventListener('touchend', handleEnd);
+        }
+
+        function addDragStartListener(element, isSource) {
+            const startHandler = (e) => {
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                pendingDrag = { element, isSource, startX: clientX, startY: clientY };
+            };
+            element.addEventListener('mousedown', startHandler);
+            element.addEventListener('touchstart', startHandler, { passive: false });
+        }
+
+        function startDrag(element, isSource, x, y) {
+            const text = element.innerText;
+            activeClone = document.createElement('div');
+            activeClone.innerText = text;
+            activeClone.className = 'dragging-clone';
+            document.body.appendChild(activeClone);
+            moveClone(x, y);
+
+            isDraggingFromSource = isSource;
+            
+            if (!isSource) {
+                originalParent = element.parentElement;
+                draggedItem = element;
+                element.style.opacity = '0'; 
+            }
+        }
+
+        function handleMove(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            if (pendingDrag && !activeClone) {
+                const dist = Math.hypot(clientX - pendingDrag.startX, clientY - pendingDrag.startY);
+                if (dist > DRAG_THRESHOLD) {
+                    if (e.cancelable) e.preventDefault();
+                    startDrag(pendingDrag.element, pendingDrag.isSource, clientX, clientY);
+                }
+            }
+            if (activeClone) {
+                e.preventDefault();
+                moveClone(clientX, clientY);
+                highlightZones(clientX, clientY);
+            }
+        }
+
+        function handleEnd(e) {
+            if (pendingDrag && !activeClone) {
+                // Click action for BOTH modes (Now including Subtraction items)
+                toggleAppleNumber(pendingDrag.element);
+            } else if (activeClone) {
+                handleDrop(activeClone);
+            }
+            
+            if (activeClone) activeClone.remove();
+            activeClone = null;
+            pendingDrag = null;
+            draggedItem = null;
+            originalParent = null;
+            
+            document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('highlight'));
+            updateCounters();
+        }
+
+        function handleDrop(clone) {
+            const rect = clone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            clone.style.display = 'none';
+            let elementBelow = document.elementFromPoint(centerX, centerY);
+            clone.style.display = 'block';
+
+            const dropZone = elementBelow ? elementBelow.closest('.drop-zone') : null;
+
+            if (currentProblem.type === 'add') {
+                if (dropZone) {
+                    const targetId = dropZone.id === 'zone-rabbit' ? 'items-rabbit' : 'items-turtle';
+                    const targetContainer = document.getElementById(targetId);
+                    if(targetContainer) {
+                        const newItem = createItem('🍎');
+                        addDragStartListener(newItem, false);
+                        targetContainer.appendChild(newItem);
+                    }
+                    if (!isDraggingFromSource && draggedItem) {
+                        removeFromNumberedApples(draggedItem);
+                        draggedItem.remove();
+                    }
+                } else {
+                    if (!isDraggingFromSource && draggedItem) {
+                        removeFromNumberedApples(draggedItem);
+                        draggedItem.remove();
+                        createPoofEffect(centerX, centerY);
+                    }
+                }
+            } else {
+                // Subtraction Mode Logic
+                if (isDraggingFromSource) {
+                    // From Source -> Only to Basket
+                    if (dropZone && dropZone.id === 'zone-basket') {
+                        const targetContainer = document.getElementById('items-basket');
+                        if (targetContainer) {
+                            const newItem = createItem('🥕');
+                            addDragStartListener(newItem, false);
+                            targetContainer.appendChild(newItem);
+                        }
+                    }
+                } else {
+                    // From Basket -> To Eater (Consume) or Return to Basket
+                    if (dropZone && dropZone.id === 'zone-eater') {
+                        
+                        // Check limit: Cannot eat more than num2
+                        const currentEatenCount = document.getElementById('items-eater').childElementCount;
+                        
+                        if (currentEatenCount >= currentProblem.num2) {
+                            // Over limit!
+                            triggerRabbitReaction('おなか いっぱい！');
+                            
+                            // Return to basket visually (Reject drop)
+                            if(draggedItem) draggedItem.style.opacity = 1;
+                            
+                            // Optional: Shake effect on rabbit icon to indicate refusal
+                            const rabbit = document.getElementById('rabbit-icon');
+                            if(rabbit) {
+                                rabbit.style.transform = 'rotate(10deg)';
+                                setTimeout(() => rabbit.style.transform = '', 100);
+                                setTimeout(() => rabbit.style.transform = 'rotate(-10deg)', 200);
+                                setTimeout(() => rabbit.style.transform = '', 300);
+                            }
+                            return; // Stop here, do not process eat
+                        }
+
+                        createPoofEffect(centerX, centerY);
+                        
+                        if (draggedItem) {
+                            removeFromNumberedApples(draggedItem);
+                            draggedItem.remove(); 
+                        }
+                        
+                        // Play Sound
+                        eatSound.currentTime = 0;
+                        eatSound.play().catch(e => {});
+
+                        // Rabbit Reaction
+                        triggerRabbitReaction();
+
+                        const targetContainer = document.getElementById('items-eater');
+                        const newItem = createItem('🥕');
+                        newItem.classList.add('eaten');
+                        targetContainer.appendChild(newItem);
+                        
+                        // アニメーション完了後に薄く残るだけで、要素は削除しない
+                        updateCounters();
+
+                    } else if (dropZone && dropZone.id === 'zone-basket') {
+                        // Return to Basket
+                        if(draggedItem) draggedItem.style.opacity = 1;
+                    } else {
+                        // Dropped elsewhere -> Return to origin (Basket)
+                        if(draggedItem) draggedItem.style.opacity = 1;
+                    }
+                }
+            }
+        }
+
+        function triggerRabbitReaction(customText = null) {
+            const rabbit = document.getElementById('rabbit-icon');
+            const bubble = document.getElementById('rabbit-bubble');
+            if(rabbit) {
+                rabbit.classList.remove('rabbit-jump');
+                void rabbit.offsetWidth; // trigger reflow
+                rabbit.classList.add('rabbit-jump');
+            }
+            if(bubble) {
+                const phrases = ['おいしい！', 'もぐもぐ', 'うまい！', 'あまい！'];
+                // Use custom text if provided, otherwise random phrase
+                bubble.innerText = customText || phrases[Math.floor(Math.random() * phrases.length)];
+                bubble.classList.add('show');
+                
+                // Show a bit longer if it's a warning message
+                const duration = customText ? 2000 : 1500;
+                setTimeout(() => bubble.classList.remove('show'), duration);
+            }
+        }
+
+        function moveClone(x, y) {
+            activeClone.style.left = x + 'px';
+            activeClone.style.top = y + 'px';
+        }
+
+        function highlightZones(x, y) {
+            const zones = document.querySelectorAll('.drop-zone');
+            zones.forEach(zone => {
+                const rect = zone.getBoundingClientRect();
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    zone.classList.add('highlight');
+                } else {
+                    zone.classList.remove('highlight');
+                }
+            });
+        }
+
+        function createPoofEffect(x, y) {
+            const poof = document.createElement('div');
+            poof.innerText = '💨';
+            poof.style.position = 'fixed';
+            poof.style.left = x + 'px';
+            poof.style.top = y + 'px';
+            poof.style.fontSize = '2rem';
+            poof.style.transform = 'translate(-50%, -50%)';
+            poof.style.pointerEvents = 'none';
+            poof.style.transition = 'opacity 0.5s, transform 0.5s';
+            document.body.appendChild(poof);
+            requestAnimationFrame(() => {
+                poof.style.opacity = '0';
+                poof.style.transform = 'translate(-50%, -50%) scale(1.5)';
+            });
+            setTimeout(() => poof.remove(), 500);
+        }
+
+        function updateCounters() {
+            if (!currentProblem || !currentProblem.type) return;
+
+            if (currentProblem.type === 'add') {
+                const rabbitContainer = document.getElementById('items-rabbit');
+                const turtleContainer = document.getElementById('items-turtle');
+                if (!rabbitContainer || !turtleContainer) return; 
+
+                const rCount = rabbitContainer.childElementCount;
+                const tCount = turtleContainer.childElementCount;
+                document.getElementById('count-rabbit').innerText = rCount;
+                document.getElementById('count-turtle').innerText = tCount;
+                updateZoneVisuals(document.getElementById('zone-rabbit'), rCount, currentProblem.num1, 'check-rabbit');
+                updateZoneVisuals(document.getElementById('zone-turtle'), tCount, currentProblem.num2, 'check-turtle');
+                renderAppleNumbers();
+            } else {
+                const basketContainer = document.getElementById('items-basket');
+                const eaterContainer = document.getElementById('items-eater');
+                if (!basketContainer || !eaterContainer) return; 
+
+                const bCount = basketContainer.querySelectorAll('.apple-item:not(.eaten)').length;
+                const eCount = eaterContainer.childElementCount;
+                
+                document.getElementById('count-basket').innerText = bCount;
+                document.getElementById('count-eaten').innerText = eCount;
+                
+                updateZoneVisuals(document.getElementById('zone-basket'), bCount, currentProblem.num1, ''); 
+                updateZoneVisuals(document.getElementById('zone-eater'), eCount, currentProblem.num2, 'check-eat');
+                
+                // Also update numbers in basket if any
+                renderAppleNumbers();
+            }
+        }
+
+        function updateZoneVisuals(zone, current, target, checkId) {
+            // For basket in sub mode, we don't need checkmark
+            if(checkId === '') {
+                if(current === target) {
+                    zone.classList.add('border-yellow-400', 'border-solid');
+                    zone.classList.remove('border-dashed');
+                } else {
+                    zone.classList.remove('border-yellow-400', 'border-solid');
+                    zone.classList.add('border-dashed');
+                }
+                return;
+            }
+
+            const checkMark = document.getElementById(checkId);
+            if(!checkMark) return;
+            
+            if(current === target) {
+                zone.classList.add('complete');
+                zone.classList.remove('border-blue-300', 'border-green-300', 'border-orange-300', 'border-dashed');
+                zone.classList.add('border-yellow-400', 'border-solid');
+                checkMark.classList.remove('hidden');
+            } else {
+                zone.classList.remove('complete', 'border-yellow-400', 'border-solid');
+                if(zone.id.includes('rabbit') || zone.id.includes('eater')) zone.classList.add('border-blue-300');
+                else if(zone.id.includes('turtle')) zone.classList.add('border-green-300');
+                else if(zone.id.includes('basket')) zone.classList.add('border-orange-300');
+                zone.classList.add('border-dashed');
+                checkMark.classList.add('hidden');
+            }
+        }
+
+        function toggleAppleNumber(element) {
+            if (element.id === 'apple-source' || element.closest('#apple-source')) return;
+            const index = numberedApples.indexOf(element);
+            if (index !== -1) numberedApples.splice(index, 1);
+            else numberedApples.push(element);
+            renderAppleNumbers();
+        }
+
+        function removeFromNumberedApples(element) {
+            const index = numberedApples.indexOf(element);
+            if (index !== -1) numberedApples.splice(index, 1);
+        }
+
+        function renderAppleNumbers() {
+            document.querySelectorAll('.apple-number').forEach(el => el.remove());
+            numberedApples.forEach((el, index) => {
+                if (document.body.contains(el)) {
+                    const numSpan = document.createElement('span');
+                    numSpan.className = 'apple-number';
+                    numSpan.innerText = index + 1;
+                    el.appendChild(numSpan);
+                }
+            });
+            numberedApples = numberedApples.filter(el => document.body.contains(el));
+        }
+
+        function appendNumber(num) {
+            if (userAnswer === null) {
+                userAnswer = num;
+            } else {
+                const newValue = userAnswer * 10 + num;
+                if (newValue < 100) {
+                    userAnswer = newValue;
+                }
+            }
+            updateAnswerDisplay();
+        }
+
+        function deleteNumber() {
+            if (userAnswer === null) return;
+            if (userAnswer < 10) {
+                userAnswer = null;
+            } else {
+                userAnswer = Math.floor(userAnswer / 10);
+            }
+            updateAnswerDisplay();
+        }
+
+        function updateAnswerDisplay() {
+            userAnswerEl.innerText = userAnswer === null ? '?' : userAnswer;
+        }
+
+        function showModal(emoji, title, isSuccess, isReviewStart = false) {
+            modalEmoji.innerText = emoji;
+            modalTitle.innerText = title;
+            modal.classList.remove('hidden');
+            
+            if (isReviewStart) {
+                modalMsg.innerHTML = 'まちがえた もんだいに<br>もういちど チャレンジ！';
+                modalBtn.innerText = 'がんばる！';
+                modalBtn.className = "w-full bg-red-500 hover:bg-red-600 text-white font-black py-4 px-8 rounded-2xl text-xl shadow-lg border-b-4 border-red-700 active:border-b-0 active:translate-y-1 transition-all";
+                modalBtn.onclick = () => {
+                    closeModal();
+                    loadProblem(); 
+                };
+            } else if (isSuccess) {
+                 if (currentProblem.type === 'sub') {
+                     modalMsg.innerHTML = `<span class="text-3xl font-black text-orange-500">${currentProblem.num1}</span> － <span class="text-3xl font-black text-blue-500">${currentProblem.num2}</span> ＝ <span class="text-4xl font-black text-red-500">${currentProblem.answer}</span> だね！`;
+                 } else {
+                     modalMsg.innerHTML = `<span class="text-3xl font-black text-blue-500">${currentProblem.num1}</span> ＋ <span class="text-3xl font-black text-green-500">${currentProblem.num2}</span> ＝ <span class="text-4xl font-black text-red-500">${currentProblem.answer}</span> だね！`;
+                 }
+                 modalBtn.innerText = 'つぎへ';
+                 modalBtn.className = "w-full bg-green-500 hover:bg-green-600 text-white font-black py-4 px-8 rounded-2xl text-xl shadow-lg border-b-4 border-green-700 active:border-b-0 active:translate-y-1 transition-all";
+                 modalBtn.onclick = nextProblem;
+            } else {
+                if (title === 'ざんねん...') {
+                    modalMsg.innerText = 'もういちど かぞえてみよう！';
+                } else {
+                    modalMsg.innerText = 'こたえを入力してね';
+                }
+                modalBtn.innerText = 'とじる';
+                modalBtn.className = "w-full bg-blue-500 hover:bg-blue-600 text-white font-black py-4 px-8 rounded-2xl text-xl shadow-lg border-b-4 border-blue-700 active:border-b-0 active:translate-y-1 transition-all";
+                modalBtn.onclick = closeModal;
+            }
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        function triggerConfetti() {
+            const colors = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#ec4899'];
+            for (let i = 0; i < 60; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.top = -20 + 'px';
+                conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.animationDuration = (Math.random() * 2 + 1.5) + 's';
+                document.body.appendChild(conf);
+                setTimeout(() => conf.remove(), 4000);
+            }
+        }
+
+        // --- Speech Synthesis ---
+        function speakQuestion() {
+            const container = document.getElementById('question-container');
+            if (!container) return;
+            
+            // Get text, remove newlines
+            const text = container.innerText.replace(/\s+/g, ' ').trim();
+
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // Cancel current speech
+
+                const uttr = new SpeechSynthesisUtterance(text);
+                uttr.lang = 'ja-JP';
+                uttr.rate = 0.85; // Slightly slower for kids
+                uttr.pitch = 1.1; // Slightly higher
+
+                window.speechSynthesis.speak(uttr);
+            } else {
+                alert('このブラウザは読み上げに対応していません。');
+            }
+        }
+    </script>
+</body>
+</html>
